@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Plasma Confinement</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#080c14;--panel:#0f1729;--panel2:#111d35;--border:#253358;
+  --text:#e0e7ff;--dim:#6b7da3;--accent:#60a5fa;--green:#34d399;
+  --red:#f87171;--yellow:#fbbf24;--purple:#a78bfa;--cyan:#22d3ee;
+}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);
+  font-family:'JetBrains Mono','SF Mono','Fira Code','Consolas',monospace;font-size:13px}
+#app{display:flex;flex-direction:column;height:100vh;width:100vw}
+header{height:52px;display:flex;align-items:center;padding:0 20px;
+  background:linear-gradient(90deg,var(--panel),var(--panel2));
+  border-bottom:1px solid var(--border);gap:14px;flex-shrink:0}
+header h1{font-size:17px;font-weight:600;color:var(--accent);letter-spacing:.5px}
+header .sub{font-size:11px;color:var(--dim);margin-left:8px;padding-left:12px;border-left:1px solid var(--border)}
+header .badge{margin-left:auto;font-size:9px;padding:3px 10px;border:1px solid var(--border);
+  border-radius:3px;color:var(--green);text-transform:uppercase;letter-spacing:1px}
+.main-row{display:flex;flex:1;overflow:hidden}
+#sidebar{width:290px;min-width:290px;background:var(--panel);border-right:1px solid var(--border);
+  display:flex;flex-direction:column;overflow-y:auto;overflow-x:hidden}
+#sidebar::-webkit-scrollbar{width:4px}
+#sidebar::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+#controls{flex:1;padding:14px;display:flex;flex-direction:column;gap:10px;overflow-y:auto}
+#controls::-webkit-scrollbar{width:4px}
+#controls::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.ctrl-group{background:rgba(255,255,255,.02);border:1px solid var(--border);border-radius:6px;padding:10px 12px}
+.ctrl-group h3{font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--accent);margin-bottom:8px}
+.ctrl-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.ctrl-row label{font-size:11px;color:var(--dim)}
+.ctrl-row .val{font-size:11px;color:var(--text);min-width:60px;text-align:right}
+input[type=range]{-webkit-appearance:none;width:100%;height:4px;background:var(--border);
+  border-radius:2px;outline:none;margin-top:4px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;
+  border-radius:50%;background:var(--accent);cursor:pointer;border:2px solid var(--panel)}
+.formula-box{background:rgba(96,165,250,.05);border:1px solid rgba(96,165,250,.15);
+  border-radius:5px;padding:8px 10px;font-size:11px;color:var(--accent);line-height:1.6}
+.formula-box .eq{font-size:13px;color:var(--text);display:block;margin-top:4px}
+#main-area{flex:1;display:flex;flex-direction:column;overflow:hidden}
+#canvas-wrap{flex:1;position:relative;overflow:hidden}
+#canvas-wrap canvas{position:absolute;top:0;left:0;width:100%;height:100%}
+#info-bar{height:64px;min-height:64px;background:var(--panel);border-top:1px solid var(--border);
+  padding:8px 16px;display:flex;gap:20px;align-items:center;overflow-x:auto}
+.info-item{display:flex;flex-direction:column;gap:1px;white-space:nowrap}
+.info-item .il{font-size:9px;text-transform:uppercase;letter-spacing:.8px;color:var(--dim)}
+.info-item .iv{font-size:12px;font-weight:600}
+.info-item .iv.blue{color:var(--accent)}.info-item .iv.green{color:var(--green)}
+.info-item .iv.yellow{color:var(--yellow)}.info-item .iv.purple{color:var(--purple)}
+.info-item .iv.red{color:var(--red)}.info-item .iv.cyan{color:var(--cyan)}
+.sim-desc{font-size:11px;color:var(--dim);line-height:1.5;padding:0 2px}
+.sim-desc strong{color:var(--text)}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.5">
+    <circle cx="12" cy="12" r="3"/><path d="M12 2a10 10 0 0 1 0 20"/>
+    <path d="M12 2a10 10 0 0 0 0 20"/><path d="M2 12h20"/>
+    <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(60 12 12)"/>
+    <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(-60 12 12)"/>
+  </svg>
+  <h1>Plasma Confinement</h1>
+  <span class="sub">Computational Physics</span>
+  <span class="badge">Live</span>
+</header>
+<div class="main-row">
+<div id="sidebar">
+  <div id="controls">
+    <p class="sim-desc">A <strong>tokamak</strong> confines plasma using nested magnetic surfaces. ITER aims to achieve Q&ge;10 &mdash; ten times more fusion power out than heating power in.</p>
+    <div class="ctrl-group">
+      <h3>Confinement</h3>
+      <div class="ctrl-row"><label>Toroidal Field B&#8347;</label><span class="val" id="v_pk_bt">5.3 T</span></div>
+      <input type="range" id="pk_bt" min="10" max="120" value="53" step="1">
+      <div class="ctrl-row"><label>Poloidal Field B&#8341;</label><span class="val" id="v_pk_bp">0.8 T</span></div>
+      <input type="range" id="pk_bp" min="2" max="30" value="8" step="1">
+      <div class="ctrl-row"><label>Temperature T</label><span class="val" id="v_pk_temp">150 MK</span></div>
+      <input type="range" id="pk_temp" min="50" max="300" value="150" step="5">
+    </div>
+    <div class="ctrl-group">
+      <h3>Plasma</h3>
+      <div class="ctrl-row"><label>Density n</label><span class="val" id="v_pk_n">1.0e20 m&#8315;&sup3;</span></div>
+      <input type="range" id="pk_n" min="5" max="50" value="10" step="1">
+      <div class="ctrl-row"><label>Particles</label><span class="val" id="v_pk_parts">&mdash;</span></div>
+    </div>
+    <div class="formula-box">
+      <strong>Lawson Criterion</strong>
+      <span class="eq">n&tau;T &gt; 3&times;10&sup2;&sup1; m&#8315;&sup3;&middot;s&middot;keV</span>
+      Safety factor q = rB&#8347;/(RB&#8341;) &gt; 1 for MHD stability.
+    </div>
+  </div>
+</div>
+<div id="main-area">
+  <div id="canvas-wrap"><canvas id="sim"></canvas></div>
+  <div id="info-bar">
+    <div class="info-item"><span class="il">Simulation</span><span class="iv blue" id="ib_sim">Plasma Confinement</span></div>
+    <div class="info-item"><span class="il">FPS</span><span class="iv green" id="ib_fps">60</span></div>
+    <div class="info-item"><span class="il">Time</span><span class="iv" id="ib_time">0.00 s</span></div>
+    <div class="info-item"><span class="il">Key Metric</span><span class="iv yellow" id="ib_m1">&mdash;</span></div>
+    <div class="info-item"><span class="il">Reference</span><span class="iv purple" id="ib_m2">ITER Baseline Scenario 2</span></div>
+  </div>
+</div>
+</div>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+const canvas = document.getElementById('sim');
+const ctx = canvas.getContext('2d');
+let W, H, t = 0, dt = 0, lastTime = 0, fpsArr = [];
+const PI = Math.PI, TAU = PI * 2;
+
+function resize() {
+  const r = canvas.parentElement.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = r.width * dpr;
+  canvas.height = r.height * dpr;
+  canvas.style.width = r.width + 'px';
+  canvas.style.height = r.height + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  W = r.width;
+  H = r.height;
+}
+window.addEventListener('resize', resize);
+resize();
+
+function gv(id) { return +document.getElementById(id).value; }
+
+let plasmaParts = [];
+const N_PLASMA = 250;
+
+function initPlasma() {
+  plasmaParts = [];
+  for (let i = 0; i < N_PLASMA; i++) {
+    const r = 0.15 + Math.random() * 0.75;
+    const theta = Math.random() * TAU;
+    plasmaParts.push({
+      r: r,
+      theta: theta,
+      speed: 0.4 + Math.random() * 0.8,
+      phase: Math.random() * TAU,
+      energy: 0.3 + Math.random() * 0.7
+    });
+  }
+}
+initPlasma();
+
+function drawPlasma() {
+  const Bt = gv('pk_bt') / 10;
+  const Bp = gv('pk_bp') / 10;
+  const temp = gv('pk_temp');
+  const n = gv('pk_n');
+
+  document.getElementById('v_pk_bt').textContent = Bt.toFixed(1) + ' T';
+  document.getElementById('v_pk_bp').textContent = Bp.toFixed(1) + ' T';
+  document.getElementById('v_pk_temp').textContent = temp + ' MK';
+  document.getElementById('v_pk_n').textContent = (n / 10).toFixed(1) + 'e20 m\u8315\u00B3';
+  document.getElementById('v_pk_parts').textContent = N_PLASMA;
+
+  const cx = W * 0.38;
+  const cy = H * 0.48;
+  const R = Math.min(W * 0.26, H * 0.36);
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  for (let a = 0; a <= TAU; a += 0.02) {
+    const rx = R * 1.05 * (1 + 0.06 * Math.cos(a));
+    const ry = R * 1.0;
+    const x = cx + rx * Math.cos(a);
+    const y = cy + ry * Math.sin(a);
+    if (a === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, R * 0.92, 0, TAU);
+  ctx.stroke();
+
+  for (let s = 1; s <= 7; s++) {
+    const rf = s / 7;
+    ctx.strokeStyle = `rgba(96,165,250,${0.04 + s * 0.015})`;
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    for (let a = 0; a <= TAU; a += 0.04) {
+      const rx = R * rf * (0.96 + 0.04 * Math.cos(a * 2));
+      const ry = R * rf * 0.88;
+      const x = cx + rx * Math.cos(a);
+      const y = cy + ry * Math.sin(a);
+      if (a === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = 'rgba(167,139,250,0.12)';
+  ctx.lineWidth = 0.6;
+  for (let s = 0; s < 5; s++) {
+    const rf = 0.2 + s * 0.15;
+    ctx.beginPath();
+    for (let a = 0; a <= TAU * 3; a += 0.05) {
+      const spiralA = a + t * Bp * 0.3;
+      const rx = R * rf * (0.95 + 0.05 * Math.cos(spiralA * 0.3));
+      const ry = R * rf * 0.85;
+      const x = cx + rx * Math.cos(spiralA);
+      const y = cy + ry * Math.sin(spiralA);
+      if (a === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = 'rgba(96,165,250,0.3)';
+  for (let i = 0; i < 16; i++) {
+    const angle = i * TAU / 16;
+    const rf = 0.55 + 0.15 * Math.sin(i * 1.7);
+    const x = cx + R * rf * Math.cos(angle);
+    const y = cy + R * rf * 0.85 * Math.sin(angle);
+    ctx.beginPath(); ctx.arc(x, y, 1.8, 0, TAU); ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(96,165,250,0.15)';
+  ctx.lineWidth = 0.8;
+  for (let i = 0; i < 8; i++) {
+    const angle = i * TAU / 8 + PI / 8;
+    const rf = 0.7;
+    const x = cx + R * rf * Math.cos(angle);
+    const y = cy + R * rf * 0.85 * Math.sin(angle);
+    ctx.beginPath(); ctx.moveTo(x - 2, y - 2); ctx.lineTo(x + 2, y + 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + 2, y - 2); ctx.lineTo(x - 2, y + 2); ctx.stroke();
+  }
+
+  for (const p of plasmaParts) {
+    p.theta += p.speed * dt * Bp * 2.5;
+    p.phase += dt * 3 * p.speed;
+    const driftR = 0.003 * Math.sin(p.phase) * p.speed * dt * 30;
+    p.r = Math.max(0.06, Math.min(0.85, p.r + driftR));
+
+    const x = cx + p.r * R * Math.cos(p.theta);
+    const y = cy + p.r * R * 0.85 * Math.sin(p.theta);
+
+    const tFrac = p.r / 0.9;
+    let cr, cg, cb;
+    if (tFrac > 0.65) { cr = 248; cg = 113; cb = 113; }
+    else if (tFrac > 0.35) { cr = 251; cg = 191; cb = 36; }
+    else { cr = 96; cg = 165; cb = 250; }
+
+    const intensity = 0.4 + 0.6 * tFrac;
+    const size = 1.2 + tFrac * 1.5;
+    ctx.fillStyle = `rgba(${cr},${cg},${cb},${intensity})`;
+    ctx.beginPath(); ctx.arc(x, y, size, 0, TAU); ctx.fill();
+  }
+
+  const hotGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 0.35);
+  hotGrad.addColorStop(0, 'rgba(248,113,113,0.12)');
+  hotGrad.addColorStop(0.5, 'rgba(251,191,36,0.04)');
+  hotGrad.addColorStop(1, 'rgba(96,165,250,0)');
+  ctx.fillStyle = hotGrad;
+  ctx.beginPath(); ctx.arc(cx, cy, R * 0.35, 0, TAU); ctx.fill();
+
+  ctx.font = '11px monospace';
+  ctx.fillStyle = 'rgba(96,165,250,0.4)';
+  ctx.fillText('B\u209C = ' + Bt.toFixed(1) + ' T', cx - 20, cy - R - 12);
+  ctx.fillStyle = 'rgba(167,139,250,0.4)';
+  ctx.fillText('B\u209A lines', cx + R * 0.3, cy + R + 18);
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([2, 2]);
+  ctx.beginPath(); ctx.moveTo(cx - 5, cy); ctx.lineTo(cx + 5, cy); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx, cy - 5); ctx.lineTo(cx, cy + 5); ctx.stroke();
+  ctx.setLineDash([]);
+
+  const lcx = W * 0.78;
+  const lcy = H * 0.08;
+  const lw = W * 0.17;
+  const lh = H * 0.40;
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(lcx, lcy + lh);
+  ctx.lineTo(lcx + lw, lcy + lh);
+  ctx.moveTo(lcx, lcy);
+  ctx.lineTo(lcx, lcy + lh);
+  ctx.stroke();
+
+  ctx.font = '10px monospace';
+  ctx.fillStyle = 'rgba(255,255,255,0.4)';
+  ctx.fillText('Lawson Criterion', lcx - 5, lcy - 8);
+  ctx.fillStyle = 'rgba(255,255,255,0.25)';
+  ctx.fillText('T (keV) \u2192', lcx + lw / 2 - 25, lcy + lh + 14);
+  ctx.save();
+  ctx.translate(lcx - 14, lcy + lh / 2 + 20);
+  ctx.rotate(-PI / 2);
+  ctx.fillText('n\u03C4T \u2192', 0, 0);
+  ctx.restore();
+
+  ctx.strokeStyle = 'rgba(251,191,36,0.4)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (let i = 0; i <= lw; i++) {
+    const frac = i / lw;
+    const logT = 0.3 + frac * 1.5;
+    const y = lcy + lh * (1 - frac * 0.6 - 0.15);
+    if (i === 0) ctx.moveTo(lcx + i, y); else ctx.lineTo(lcx + i, y);
+  }
+  ctx.stroke();
+
+  const threshY = lcy + lh * 0.35;
+  ctx.strokeStyle = 'rgba(248,113,113,0.35)';
+  ctx.setLineDash([4, 3]);
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(lcx, threshY); ctx.lineTo(lcx + lw, threshY); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(248,113,113,0.5)';
+  ctx.font = '9px monospace';
+  ctx.fillText('3\u00d710\u00B2\u00B9', lcx + lw + 3, threshY + 3);
+
+  const temp_keV = temp / 11.6;
+  const tauE = 0.08 * Bp * Math.sqrt(R);
+  const nTtau = (n / 10) * 1e20 * tauE * temp_keV;
+  const logNTT = Math.log10(Math.max(nTtau, 1));
+
+  const opFrac = Math.min(Math.max((logNTT - 20) / 2, 0), 1);
+  const opX = lcx + lw * 0.55;
+  const opY = lcy + lh * (1 - opFrac * 0.8 - 0.1);
+
+  const ptGlow = ctx.createRadialGradient(opX, opY, 0, opX, opY, 12);
+  ptGlow.addColorStop(0, 'rgba(52,211,153,0.4)');
+  ptGlow.addColorStop(1, 'rgba(52,211,153,0)');
+  ctx.fillStyle = ptGlow;
+  ctx.beginPath(); ctx.arc(opX, opY, 12, 0, TAU); ctx.fill();
+
+  ctx.fillStyle = '#34d399';
+  ctx.beginPath(); ctx.arc(opX, opY, 4, 0, TAU); ctx.fill();
+
+  ctx.fillStyle = 'rgba(52,211,153,0.7)';
+  ctx.font = '9px monospace';
+  ctx.fillText('n\u03C4T = ' + nTtau.toExponential(1), opX - 40, opY - 10);
+
+  const R0 = R * 2.2;
+  const r0 = R * 0.3;
+  const qSafety = r0 * Bt / (R0 * Bp);
+  ctx.font = '11px monospace';
+  ctx.fillStyle = 'rgba(167,139,250,0.6)';
+  ctx.fillText('q = rB\u209C/(RB\u209A) = ' + qSafety.toFixed(2), lcx, lcy + lh + 32);
+  ctx.fillStyle = qSafety > 1 ? 'rgba(52,211,153,0.6)' : 'rgba(248,113,113,0.6)';
+  ctx.fillText(qSafety > 1 ? '\u2713 MHD stable' : '\u2717 Current drive unstable', lcx, lcy + lh + 48);
+
+  document.getElementById('ib_m1').textContent = 'n\u03C4T = ' + nTtau.toExponential(1);
+}
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+  t += dt;
+
+  fpsArr.push(1 / dt);
+  if (fpsArr.length > 30) fpsArr.shift();
+  const fps = Math.round(fpsArr.reduce((a, b) => a + b) / fpsArr.length);
+
+  document.getElementById('ib_fps').textContent = fps;
+  document.getElementById('ib_time').textContent = t.toFixed(2) + ' s';
+
+  ctx.clearRect(0, 0, W, H);
+  drawPlasma();
+}
+
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
